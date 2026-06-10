@@ -286,10 +286,15 @@ async function loadData() {
       apiGet({action:'getAll'}),
       apiGet({action:'getBudgets'})
     ]);
-    txs = (rows||[]).map(r => ({
-      id: r[0], type: r[1], amount: parseFloat(r[2]), date: r[3], category: r[4], desc: r[5]
+    txs = (Array.isArray(rows) ? rows : []).filter(r => r[0]).map(r => ({
+      id: r[0],
+      type: r[1],
+      amount: parseFloat(r[2]),
+      date: String(r[3]).substring(0, 10),
+      category: r[4],
+      desc: r[5]
     })).reverse();
-    buds = typeof budData === 'string' ? JSON.parse(budData) : budData;
+    buds = (budData && typeof budData === 'object') ? budData : {};
   } catch(e) {
     alert('데이터를 불러오지 못했어요. 잠시 후 다시 시도해주세요.');
   }
