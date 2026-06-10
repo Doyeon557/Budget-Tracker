@@ -113,6 +113,8 @@
 </style>
 </head>
 <body>
+<div id="loading-bar" style="display:none;position:fixed;top:0;left:0;right:0;z-index:999;background:var(--surface);border-bottom:0.5px solid var(--border);padding:10px 16px;align-items:center;gap:10px;font-size:13px;color:var(--muted);"><div style="width:16px;height:16px;border:2px solid var(--border);border-top-color:var(--text);border-radius:50%;animation:spin 0.7s linear infinite;flex-shrink:0;"></div><span id="loading-msg">처리 중...</span></div>
+<style>@keyframes spin{to{transform:rotate(360deg)}}</style>
 <div class="container">
 
   <!-- 홈 -->
@@ -232,21 +234,56 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script>
+const API = 'https://script.google.com/macros/s/AKfycbyFV3hM-CTjIwet5DKB4wnMmPi9EKOFLtplWQ4biaS-3sGrmqIyKKJFEvSsZotF4mY4/exec';
 const CATS_EXP = ['식비','교통','쇼핑','의료','문화','구독','기타'];
 const CATS_INC = ['급여','부수입','용돈','기타수입'];
 const COLORS = {식비:'#1D9E75',교통:'#378ADD',쇼핑:'#D4537E',의료:'#D85A30',문화:'#7F77DD',구독:'#BA7517',기타:'#888780',급여:'#1D9E75',부수입:'#378ADD',용돈:'#7F77DD',기타수입:'#BA7517'};
 
-let txs = JSON.parse(localStorage.getItem('g_txs')||'[]');
-let buds = JSON.parse(localStorage.getItem('g_buds')||'{}');
+let txs = [];
+let buds = {};
 let curType = 'expense';
 let filter = 'all';
 let curDate = new Date();
 let donutInst = null;
+let loading = false;
 
 const fmt = n => '₩' + Math.round(n).toLocaleString('ko-KR');
 const fmtMonth = d => d.getFullYear() + '년 ' + (d.getMonth()+1) + '월';
 const sameMonth = (ds, d) => { const t=new Date(ds); return t.getFullYear()===d.getFullYear()&&t.getMonth()===d.getMonth(); };
-const save = () => { localStorage.setItem('g_txs',JSON.stringify(txs)); localStorage.setItem('g_buds',JSON.stringify(buds)); };
+
+function showLoading(msg) {
+  document.getElementById('loading-bar').style.display = 'flex';
+  document.getElementById('loading-msg').textContent = msg || '처리 중...';
+}
+function hideLoading() { document.getElementById('loading-bar').style.display = 'none'; }
+
+async function apiGet(params) {
+  const url = API + '?' + new URLSearchParams(params);
+  const res = await fetch(url);
+  return res.json();
+}
+
+async function apiPost(body) {
+  await fetch(API, { method:'POST', body: JSON.stringify(body) });
+}
+
+async function loadData() {
+  showLoading('데이터 불러오는 중...');
+  try {
+    const [rows, budData] = await Promise.all([
+      apiGet({action:'getAll'}),
+      apiGet({action:'getBudgets'})
+    ]);
+    txs = (rows||[]).map(r => ({
+      id: r[0], type: r[1], amount: parseFloat(r[2]), date: r[3], category: r[4], desc: r[5]
+    })).reverse();
+    buds = typeof budData === 'string' ? JSON.parse(budData) : budData;
+  } catch(e) {
+    alert('데이터를 불러오지 못했어요. 잠시 후 다시 시도해주세요.');
+  }
+  hideLoading();
+  renderAll();
+}
 
 function setType(t) {
   curType = t;
@@ -256,29 +293,41 @@ function setType(t) {
   document.getElementById('inp-cat').innerHTML = cats.map(c=>`<option>${c}</option>`).join('');
 }
 
-function addTx() {
+async function addTx() {
   const amt = parseFloat(document.getElementById('inp-amount').value);
   const date = document.getElementById('inp-date').value;
   const cat = document.getElementById('inp-cat').value;
   const desc = document.getElementById('inp-desc').value || cat;
   if (!amt||amt<=0||!date) { alert('금액과 날짜를 입력해주세요'); return; }
-  txs.unshift({id:Date.now(),type:curType,amount:amt,date,category:cat,desc});
-  save(); renderAll();
+  const tx = {id:Date.now(),type:curType,amount:amt,date,category:cat,desc};
+  showLoading('저장 중...');
+  await apiPost({action:'add',...tx});
+  txs.unshift(tx);
+  hideLoading();
   document.getElementById('inp-amount').value='';
   document.getElementById('inp-desc').value='';
+  renderAll();
   switchTab('home', document.querySelector('.nav-item'));
 }
 
-function deleteTx(id) {
+async function deleteTx(id) {
   if (!confirm('삭제할까요?')) return;
-  txs = txs.filter(t=>t.id!==id); save(); renderAll();
+  showLoading('삭제 중...');
+  await apiPost({action:'delete',id});
+  txs = txs.filter(t=>t.id!=id);
+  hideLoading();
+  renderAll();
 }
 
-function saveBudget() {
+async function saveBudget() {
   const cat = document.getElementById('bud-cat').value;
   const amt = parseFloat(document.getElementById('bud-amt').value);
   if (!amt||amt<=0) { alert('예산을 입력해주세요'); return; }
-  buds[cat] = amt; save(); renderBudget();
+  buds[cat] = amt;
+  showLoading('저장 중...');
+  await apiPost({action:'saveBudgets',budgets:buds});
+  hideLoading();
+  renderBudget();
   document.getElementById('bud-amt').value='';
 }
 
@@ -385,7 +434,7 @@ function renderAll() { renderHome(); renderHistory(); renderBudget(); }
 document.getElementById('inp-date').value = new Date().toISOString().split('T')[0];
 setType('expense');
 document.getElementById('bud-cat').innerHTML = CATS_EXP.map(c=>`<option>${c}</option>`).join('');
-renderAll();
+loadData();
 </script>
 </body>
 </html>
