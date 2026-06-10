@@ -234,7 +234,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script>
-const API = 'https://script.google.com/macros/s/AKfycby6fcH5LhTlf7kOt0b3TmmUFD8-6a41MhgYYn0dtKkMVFFEpF2EY1mglX5-WP_ca2jY/exec';
+const API = 'https://script.google.com/macros/s/AKfycbzID28q35Q6Je4VCq5MnU-mwnOaZotx_r6oQUYKCC9LcDTxRiKtkKZ8Unp--8GtdTJT/exec';
 const CATS_EXP = ['식비','교통','쇼핑','의료','문화','구독','기타'];
 const CATS_INC = ['급여','부수입','용돈','기타수입'];
 const COLORS = {식비:'#1D9E75',교통:'#378ADD',쇼핑:'#D4537E',의료:'#D85A30',문화:'#7F77DD',구독:'#BA7517',기타:'#888780',급여:'#1D9E75',부수입:'#378ADD',용돈:'#7F77DD',기타수입:'#BA7517'};
@@ -258,9 +258,19 @@ function showLoading(msg) {
 function hideLoading() { document.getElementById('loading-bar').style.display = 'none'; }
 
 async function apiGet(params) {
-  const url = API + '?' + new URLSearchParams(params);
-  const res = await fetch(url);
-  return res.json();
+  return fetchJsonp(API + '?' + new URLSearchParams(params));
+}
+
+function fetchJsonp(url) {
+  return new Promise((resolve, reject) => {
+    const cb = 'cb_' + Date.now();
+    const script = document.createElement('script');
+    script.src = url + '&callback=' + cb;
+    window[cb] = (data) => { resolve(data); delete window[cb]; script.remove(); };
+    script.onerror = () => reject(new Error('fetch failed'));
+    document.head.appendChild(script);
+    setTimeout(() => reject(new Error('timeout')), 10000);
+  });
 }
 
 async function apiPost(params) {
