@@ -265,8 +265,8 @@ async function apiGet(params) {
 
 async function apiPost(params) {
   const url = API + '?' + new URLSearchParams(params);
-  const res = await fetch(url);
-  return res.json();
+  await fetch(url, {mode: 'no-cors'});
+  return {ok: true};
 }
 
 async function loadData() {
